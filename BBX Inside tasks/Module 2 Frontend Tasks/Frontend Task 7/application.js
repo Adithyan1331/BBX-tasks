@@ -47,8 +47,10 @@ const elements = {
   tripFeedback: document.querySelector("#trip-feedback"),
   planList: document.querySelector("#plan-list"),
   planCount: document.querySelector("#plan-count"),
+  storageNotice: document.querySelector("#storage-notice"),
 };
 
+let storageReadFailed = false;
 let appData = readStoredData();
 let activeController;
 let requestNumber = 0;
@@ -62,7 +64,7 @@ function readStoredData() {
       plans: Array.isArray(stored.plans) ? stored.plans : [],
     };
   } catch (error) {
-    console.error("Daymark could not read saved data from this browser.", error);
+    storageReadFailed = true;
     return { saved: [], plans: [] };
   }
 }
@@ -72,7 +74,6 @@ function persistData() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
     return true;
   } catch (error) {
-    console.error("Daymark could not save data in this browser.", error);
     return false;
   }
 }
@@ -153,9 +154,9 @@ function renderLoading() {
       <p>Finding the forecast and a little inspiration…</p>
     </div>`;
   elements.results.innerHTML = `
-    <div class="skeleton-card" aria-hidden="true"><div class="skeleton-line short"></div><div class="skeleton-line medium"></div><div class="skeleton-temp"></div><div class="skeleton-line"></div></div>
-    <div class="skeleton-card" aria-hidden="true"><div class="skeleton-line short"></div><div class="skeleton-line medium"></div><div class="skeleton-temp"></div><div class="skeleton-line"></div></div>
-    <div class="skeleton-card" aria-hidden="true"><div class="skeleton-line short"></div><div class="skeleton-line medium"></div><div class="skeleton-temp"></div><div class="skeleton-line"></div></div>`;
+    <li class="skeleton-card" aria-hidden="true"><div class="skeleton-line short"></div><div class="skeleton-line medium"></div><div class="skeleton-temp"></div><div class="skeleton-line"></div></li>
+    <li class="skeleton-card" aria-hidden="true"><div class="skeleton-line short"></div><div class="skeleton-line medium"></div><div class="skeleton-temp"></div><div class="skeleton-line"></div></li>
+    <li class="skeleton-card" aria-hidden="true"><div class="skeleton-line short"></div><div class="skeleton-line medium"></div><div class="skeleton-temp"></div><div class="skeleton-line"></div></li>`;
   elements.resultsCaption.textContent = "Checking the latest forecast";
 }
 
@@ -173,7 +174,7 @@ function renderError(message, query) {
 function renderEmpty(query) {
   elements.results.innerHTML = "";
   elements.status.innerHTML = `
-    <div class="state-panel">
+    <div class="state-panel" role="status">
       <p>No places matched “${escapeHTML(query)}”. Try a city name like Osaka or Porto.</p>
     </div>`;
   elements.resultsCaption.textContent = "Try another city";
@@ -185,22 +186,24 @@ function isSaved(place) {
 
 function renderWeatherCards(places) {
   elements.results.innerHTML = places.map((place) => `
-    <article class="weather-card">
-      <div class="weather-card-top">
-        <div>
-          <h3>${escapeHTML(place.name)}</h3>
-          <p class="weather-place">${escapeHTML(place.region || "Local forecast")}</p>
+    <li>
+      <article class="weather-card">
+        <div class="weather-card-top">
+          <div>
+            <h3>${escapeHTML(place.name)}</h3>
+            <p class="weather-place">${escapeHTML(place.region || "Local forecast")}</p>
+          </div>
+          <span class="sun-mark" aria-hidden="true">${place.code === 0 || place.code === 1 ? "✳" : "◌"}</span>
         </div>
-        <span class="sun-mark" aria-hidden="true">${place.code === 0 || place.code === 1 ? "✳" : "◌"}</span>
-      </div>
-      <p class="temperature" aria-label="${place.temperature} degrees Celsius">${place.temperature}<small>°C</small></p>
-      <p class="weather-description">${escapeHTML(weatherLabel(place.code))} · H ${place.high}° / L ${place.low}°</p>
-      <div class="weather-meta"><span>Feels ${place.feelsLike}°</span><span>Wind ${place.wind} km/h</span><span>Humidity ${place.humidity}%</span></div>
-      <div class="card-action">${isSaved(place)
-        ? '<span class="saved-label" aria-label="Already saved">✓ Saved to your places</span>'
-        : `<button class="button button-light" type="button" data-save-place="${escapeHTML(place.id)}">Save this place <span aria-hidden="true">＋</span></button>`}
-      </div>
-    </article>`).join("");
+        <p class="temperature" aria-label="${place.temperature} degrees Celsius">${place.temperature}<small>°C</small></p>
+        <p class="weather-description">${escapeHTML(weatherLabel(place.code))} · H ${place.high}° / L ${place.low}°</p>
+        <div class="weather-meta"><span>Feels ${place.feelsLike}°</span><span>Wind ${place.wind} km/h</span><span>Humidity ${place.humidity}%</span></div>
+        <div class="card-action">${isSaved(place)
+          ? '<span class="saved-label" aria-label="Already saved">✓ Saved to your places</span>'
+          : `<button class="button button-light" type="button" data-save-place="${escapeHTML(place.id)}">Save this place <span aria-hidden="true">＋</span></button>`}
+        </div>
+      </article>
+    </li>`).join("");
   elements.results.querySelectorAll("[data-save-place]").forEach((button) => {
     button.addEventListener("click", () => savePlace(button.dataset.savePlace));
   });
@@ -216,7 +219,6 @@ async function searchPlaces(rawQuery) {
   activeController = new AbortController();
   const thisRequest = ++requestNumber;
   renderLoading();
-  elements.status.focus?.();
   try {
     const parameters = new URLSearchParams({ name: query, count: "5", language: "en", format: "json" });
     const geocoding = await fetchJSON(`${GEOCODING_URL}?${parameters}`, activeController.signal);
@@ -229,14 +231,17 @@ async function searchPlaces(rawQuery) {
     const forecasts = await Promise.all(geocoding.results.map((place) => fetchPlaceWeather(place, activeController.signal)));
     if (thisRequest !== requestNumber) return;
     latestResults = forecasts;
-    elements.status.innerHTML = "";
+    elements.status.textContent = `${forecasts.length} ${forecasts.length === 1 ? "forecast" : "forecasts"} loaded.`;
     elements.resultsCaption.textContent = `Today's forecast for ${forecasts.length} ${forecasts.length === 1 ? "place" : "places"}`;
     renderWeatherCards(forecasts);
   } catch (error) {
     if (error.name === "AbortError" || thisRequest !== requestNumber) return;
-    console.error("Daymark could not load city forecasts.", error);
     renderError("We couldn't reach the forecast just now. Check your connection and try again.", query);
   }
+}
+
+function renderStorageError(message) {
+  elements.status.innerHTML = `<div class="state-panel error" role="alert"><p>${escapeHTML(message)}</p></div>`;
 }
 
 function savePlace(placeId) {
@@ -245,11 +250,11 @@ function savePlace(placeId) {
   appData.saved.unshift(place);
   if (!persistData()) {
     appData.saved.shift();
-    renderError("This browser couldn't save your place. Check your browser storage settings and try again.", elements.searchInput.value);
+    renderStorageError("This browser couldn't save your place. Check your browser storage settings and try again.");
     return;
   }
   renderWeatherCards(latestResults);
-  elements.savedFeedback.textContent = `${place.name} added to your saved places.`;
+  elements.status.textContent = `${place.name} added to your saved places.`;
 }
 
 function renderSavedPlaces() {
@@ -330,9 +335,15 @@ elements.tripForm.addEventListener("submit", (event) => {
   event.preventDefault();
   if (!elements.tripForm.reportValidity()) return;
   const formData = new FormData(elements.tripForm);
+  const destination = String(formData.get("destination")).trim();
+  if (!destination) {
+    elements.tripFeedback.textContent = "Enter a destination using at least one non-space character.";
+    elements.tripForm.elements.destination.focus();
+    return;
+  }
   const plan = {
     id: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`,
-    destination: String(formData.get("destination")).trim(),
+    destination,
     date: String(formData.get("date")),
     note: String(formData.get("note")).trim(),
   };
@@ -347,6 +358,10 @@ elements.tripForm.addEventListener("submit", (event) => {
   renderPlans();
 });
 window.addEventListener("hashchange", () => showView(window.location.hash.slice(1)));
+if (storageReadFailed) {
+  elements.storageNotice.textContent = "Saved data could not be read from this browser. You can still explore forecasts, but saved places and plans may be unavailable.";
+  elements.storageNotice.hidden = false;
+}
 showView(window.location.hash.slice(1));
 renderSavedPlaces();
 renderPlans();
