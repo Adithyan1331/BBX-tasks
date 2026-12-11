@@ -1,0 +1,12 @@
+README.md
+pyproject.toml
+src/student_report/__init__.py
+src/student_report/analysis.py
+src/student_report/formatting.py
+src/student_report/loader.py
+src/student_report/main.py
+src/student_report.egg-info/PKG-INFO
+src/student_report.egg-info/SOURCES.txt
+src/student_report.egg-info/dependency_links.txt
+src/student_report.egg-info/top_level.txt
+tests/test_analysis.py

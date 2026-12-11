@@ -94,6 +94,35 @@ class APIClientTests(unittest.TestCase):
 
         sleep.assert_called_once_with(3)
 
+    @patch("api_client.time.sleep")
+    @patch("api_client.random.uniform", return_value=0.4)
+    def test_jitter_does_not_exceed_max_backoff(self, _random_uniform, sleep):
+        self.client.max_backoff = 1
+        self.client.jitter = 0.5
+        self.client.session.get = Mock(
+            side_effect=[make_response(503), make_response(200, [])]
+        )
+
+        self.client.get("/temporarily-unavailable")
+
+        sleep.assert_called_once_with(1)
+
+    @patch("api_client.time.sleep")
+    @patch("api_client.random.uniform", return_value=0.025)
+    def test_retries_connection_errors(self, _random_uniform, sleep):
+        self.client.session.get = Mock(
+            side_effect=[
+                requests.ConnectionError("connection lost"),
+                make_response(200, {"ok": True}),
+            ]
+        )
+
+        response = self.client.get("/resource")
+
+        self.assertEqual(response.json(), {"ok": True})
+        self.assertEqual(self.client.session.get.call_count, 2)
+        sleep.assert_called_once_with(1.025)
+
     def test_paginates_records_from_link_header(self):
         page_two = "https://api.example.test/items?page=2"
         self.client.session.get = Mock(
@@ -116,6 +145,15 @@ class APIClientTests(unittest.TestCase):
             {"per_page": 2},
         )
         self.assertIsNone(self.client.session.get.call_args_list[1].kwargs["params"])
+
+    def test_paginates_items_from_object_response(self):
+        self.client.session.get = Mock(
+            return_value=make_response(200, {"items": [{"id": 1}, {"id": 2}]})
+        )
+
+        records = list(self.client.paginate("/items", items_key="items"))
+
+        self.assertEqual(records, [{"id": 1}, {"id": 2}])
 
 
 if __name__ == "__main__":

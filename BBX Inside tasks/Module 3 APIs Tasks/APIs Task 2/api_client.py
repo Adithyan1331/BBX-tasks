@@ -81,7 +81,7 @@ class APIClient:
             self.max_backoff,
             self.backoff_factor * (2 ** (retry_number - 1)),
         )
-        delay = exponential + random.uniform(0, self.jitter)
+        delay = min(self.max_backoff, exponential + random.uniform(0, self.jitter))
         if response is not None:
             retry_after = self._retry_after(response)
             if retry_after is not None:
@@ -173,4 +173,5 @@ class APIClient:
         return self
 
     def __exit__(self, exc_type: Any, exc_value: Any, traceback: Any) -> None:
+        del exc_type, exc_value, traceback
         self.close()
