@@ -1,0 +1,11 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"type": "Live Preview",
+			"workspacePath": "f:\\Blackbox\\BBX\\BBX-tasks\\BBX Inside tasks",
+			"problemMatcher": [],
+			"label": "Live Preview: Run Server"
+		}
+	]
+}
