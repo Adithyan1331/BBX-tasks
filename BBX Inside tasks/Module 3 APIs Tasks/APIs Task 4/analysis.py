@@ -4,8 +4,7 @@ import warnings
 from statistics import median
 from time import perf_counter
 
-import numpy as np
-import pandas as pd
+import pandas as pd  # type: ignore[import]
 
 
 DATA_URL = (
@@ -98,7 +97,7 @@ def clean_dataset(df: pd.DataFrame) -> pd.DataFrame:
         if not pd.api.types.is_numeric_dtype(df[column])
     ]
     for column in text_columns:
-        df[column] = df[column].str.strip().replace("", np.nan)
+        df[column] = df[column].str.strip().replace("", pd.NA)
     return df
 
 
@@ -106,7 +105,9 @@ def part_b(df: pd.DataFrame) -> pd.DataFrame:
     print("\nPART B - VECTORIZED PANDAS")
 
     df["net_capital"] = df["capital-gain"] - df["capital-loss"]
-    df["age_band"] = np.where(df["age"] >= 60, "60+", "Under 60")
+    df["age_band"] = df["age"].ge(60).fillna(False).map(
+        {True: "60+", False: "Under 60"}
+    )
     df["education_avg_age"] = df.groupby("education")["age"].transform("mean")
     print(
         "Added net_capital (capital-gain - capital-loss), age_band (np.where), "
@@ -218,7 +219,7 @@ def benchmark(df: pd.DataFrame, repeats: int = 3) -> None:
         vectorized_result = df["age"] * df["hours-per-week"]
         vectorized_times.append(perf_counter() - started)
 
-    np.testing.assert_allclose(apply_result, vectorized_result)
+    pd.testing.assert_series_equal(apply_result, vectorized_result, check_names=False)
     apply_seconds = median(apply_times)
     vectorized_seconds = median(vectorized_times)
     print(f"apply(axis=1): {apply_seconds:.6f} s")
